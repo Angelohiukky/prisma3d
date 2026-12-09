@@ -485,7 +485,7 @@ function renderizarProducao() {
 
             <div class="order-specs">
                 <div class="order-spec-item" title="Material">
-                    <i class="fa-solid fa-spool"></i> ${escapeHtml(p.material_nome || 'PLA')}
+                    <i class="fa-solid fa-boxes-stacked"></i> ${escapeHtml(p.material_nome || 'PLA')}
                 </div>
                 <div class="order-spec-item" title="Peso em Gramas">
                     <i class="fa-solid fa-weight-hanging"></i> ${p.peso_gramas || 0}g
@@ -1052,7 +1052,7 @@ function abrirModalNovoInsumo() {
     document.getElementById('insumo-id').value = '';
     document.getElementById('insumo-peso-total').value = '1000';
     document.getElementById('insumo-custo-grama-calc').textContent = 'R$ 0,00 / g';
-    document.getElementById('modal-insumo-titulo').innerHTML = '<i class="fa-solid fa-spool" style="color: var(--primary);"></i> Cadastrar Material / Bobina';
+    document.getElementById('modal-insumo-titulo').innerHTML = '<i class="fa-solid fa-boxes-stacked" style="color: var(--primary);"></i> Cadastrar Material / Bobina';
     abrirModal('modal-insumo');
 }
 
