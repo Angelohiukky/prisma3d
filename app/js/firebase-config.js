@@ -18,7 +18,10 @@ import {
     updateDoc,
     where,
     getDocs,
-    getDoc
+    getDoc,
+    writeBatch,
+    runTransaction,
+    deleteField
 } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
 
 // Configuração Oficial do Firebase do usuário (reutilizando a conta ativa)
@@ -63,5 +66,8 @@ export {
     updateDoc,
     where,
     getDocs,
-    getDoc
+    getDoc,
+    writeBatch,
+    runTransaction,
+    deleteField
 };

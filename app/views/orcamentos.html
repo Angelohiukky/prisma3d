@@ -1,7 +1,7 @@
 <div class="header-view">
     <div class="header-text">
         <h2><i class="fa-solid fa-calculator" style="color: var(--primary);"></i> Calculadora de Orçamentos 3D</h2>
-        <p>Calcule o custo real de impressão, margem de lucro líquida e envie propostas comerciais em segundos.</p>
+        <p>Estime os custos de impressão, a margem do projeto e envie propostas comerciais em segundos.</p>
     </div>
     <div class="header-actions">
         <button class="btn-secondary" onclick="window.PrismaApp.abrirConfigOficina()">
@@ -72,11 +72,11 @@
         <div class="form-grid-2">
             <div class="form-group">
                 <label>Peso do Fatiador (Gramas) *</label>
-                <input type="number" id="orc-peso" placeholder="Ex: 145" min="1" step="0.1" value="100" oninput="window.PrismaApp.recalcularOrcamento()">
+                <input type="number" id="orc-peso" placeholder="Ex: 145" min="0.1" step="0.1" oninput="window.PrismaApp.recalcularOrcamento()">
             </div>
             <div class="form-group">
                 <label>Tempo Estimado Máquina (Horas) *</label>
-                <input type="number" id="orc-tempo" placeholder="Ex: 6.5" min="0.1" step="0.1" value="5.0" oninput="window.PrismaApp.recalcularOrcamento()">
+                <input type="number" id="orc-tempo" placeholder="Ex: 6.5" min="0.1" step="0.1" oninput="window.PrismaApp.recalcularOrcamento()">
             </div>
         </div>
 
@@ -188,7 +188,7 @@
                 </div>
                 <div style="display: flex; justify-content: center; gap: 1.5rem; margin-top: 8px; font-size: 0.8rem;">
                     <div>
-                        <span style="color: var(--text-dim);">Lucro Líquido Real:</span>
+                        <span style="color: var(--text-dim);">Resultado estimado:</span>
                         <strong id="orc-resumo-lucro-liquido" style="color: #10b981; display: block; font-size: 0.95rem;">R$ 0,00</strong>
                     </div>
                     <div>

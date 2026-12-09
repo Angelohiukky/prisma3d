@@ -1,7 +1,7 @@
 <div class="header-view">
     <div class="header-text">
-        <h2><i class="fa-solid fa-sack-dollar" style="color: var(--primary);"></i> Fluxo Financeiro &amp; Lucro Real</h2>
-        <p>Acompanhamento de entradas (Sinais e Pagamentos), deduções de filamento e margem líquida.</p>
+        <h2><i class="fa-solid fa-sack-dollar" style="color: var(--primary);"></i> Fluxo Financeiro</h2>
+        <p>Acompanhamento dos valores recebidos, a receber e dos custos de material registrados nos pedidos.</p>
     </div>
 </div>
 
@@ -12,9 +12,9 @@
             <i class="fa-solid fa-circle-check"></i>
         </div>
         <div class="stat-info">
-            <h3>Total Recebido (Pago)</h3>
+            <h3>Total Recebido (acumulado)</h3>
             <div class="stat-num" id="fin-total-recebido" style="color: #34d399;">R$ 0,00</div>
-            <div class="stat-sub">dinheiro em caixa</div>
+            <div class="stat-sub">sinais e pagamentos dos pedidos</div>
         </div>
     </div>
 
@@ -34,9 +34,9 @@
             <i class="fa-solid fa-layer-group"></i>
         </div>
         <div class="stat-info">
-            <h3>Custo de Filamento</h3>
+            <h3>Custo de Material</h3>
             <div class="stat-num" id="fin-total-custo" style="color: #f87171;">R$ 0,00</div>
-            <div class="stat-sub">insumos consumidos</div>
+            <div class="stat-sub">custos informados nos pedidos</div>
         </div>
     </div>
 
@@ -45,22 +45,24 @@
             <i class="fa-solid fa-coins"></i>
         </div>
         <div class="stat-info">
-            <h3>Lucro Líquido Real</h3>
+            <h3>Resultado após materiais</h3>
             <div class="stat-num" id="fin-total-lucro" style="color: var(--accent);">R$ 0,00</div>
-            <div class="stat-sub">Recebido - Custos</div>
+            <div class="stat-sub">Recebido menos material; não inclui outros custos</div>
         </div>
     </div>
 </div>
 
-<!-- Tabela de Lançamentos por Encomenda -->
-<div class="glass-panel">
+<!-- Lançamentos financeiros separados por status de pagamento -->
+<div class="glass-panel" style="margin-bottom: 1.5rem;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
         <h3 style="font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
-            <i class="fa-solid fa-receipt" style="color: var(--primary);"></i>
-            Lançamentos Financeiros por Encomenda
+            <i class="fa-solid fa-clock-rotate-left" style="color: #f59e0b;"></i>
+            Em aberto
         </h3>
     </div>
-
+    <p style="font-size: 0.82rem; color: var(--text-muted); margin: -0.75rem 0 1rem;">
+        Pedidos pendentes ou com sinal recebido, ainda com saldo a receber.
+    </p>
     <div class="table-responsive">
         <table class="custom-table">
             <thead>
@@ -69,15 +71,49 @@
                     <th>Cliente</th>
                     <th>Valor Cobrado</th>
                     <th>Custo de Insumos</th>
-                    <th>Lucro Líquido</th>
+                    <th>Diferença após material</th>
                     <th>Status Pagamento</th>
                     <th style="text-align: right;">Ações</th>
                 </tr>
             </thead>
-            <tbody id="tabela-financeiro">
+            <tbody id="tabela-financeiro-abertos">
                 <tr>
                     <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                        Nenhum lançamento financeiro registrado ainda.
+                        Nenhum pedido em aberto.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="glass-panel">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+        <h3 style="font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-circle-check" style="color: #10b981;"></i>
+            Quitados
+        </h3>
+    </div>
+    <p style="font-size: 0.82rem; color: var(--text-muted); margin: -0.75rem 0 1rem;">
+        Pedidos com pagamento integral registrado.
+    </p>
+    <div class="table-responsive">
+        <table class="custom-table">
+            <thead>
+                <tr>
+                    <th>Projeto / Encomenda</th>
+                    <th>Cliente</th>
+                    <th>Valor Cobrado</th>
+                    <th>Custo de Insumos</th>
+                    <th>Diferença após material</th>
+                    <th>Status Pagamento</th>
+                    <th style="text-align: right;">Ações</th>
+                </tr>
+            </thead>
+            <tbody id="tabela-financeiro-quitados">
+                <tr>
+                    <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                        Nenhum pedido quitado.
                     </td>
                 </tr>
             </tbody>

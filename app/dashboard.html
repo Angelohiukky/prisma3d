@@ -25,7 +25,7 @@
     <!-- Barra Lateral -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-logo">
-            <img src="assets/logo.svg" alt="Prisma 3D Studio">
+            <img src="assets/logo-prisma.png" alt="Prisma 3D Studio">
         </div>
 
         <nav class="nav-menu">
@@ -51,7 +51,7 @@
             </a>
             <a href="#" class="nav-link" data-view="financeiro" onclick="window.PrismaApp.navegarPara('financeiro')">
                 <i class="fa-solid fa-sack-dollar"></i>
-                <span>Financeiro &amp; Lucro</span>
+                <span>Financeiro</span>
             </a>
             <a href="#" class="nav-link" data-view="mural" onclick="window.PrismaApp.navegarPara('mural')">
                 <i class="fa-solid fa-note-sticky"></i>
@@ -225,20 +225,9 @@
                         <input type="text" id="cliente-nome" placeholder="Ex: Carlos Eduardo / Studio Geek" required>
                     </div>
 
-                    <div class="form-grid-2">
-                        <div class="form-group">
-                            <label>WhatsApp (com DDD) *</label>
-                            <input type="tel" id="cliente-whatsapp" placeholder="Ex: 11999998888" required>
-                        </div>
-                        <div class="form-group">
-                            <label>CPF ou CNPJ</label>
-                            <input type="text" id="cliente-cpf" placeholder="Ex: 123.456.789-00">
-                        </div>
-                    </div>
-
                     <div class="form-group">
-                        <label>E-mail de Contato</label>
-                        <input type="email" id="cliente-email" placeholder="cliente@email.com">
+                        <label>WhatsApp (com DDD) *</label>
+                        <input type="tel" id="cliente-whatsapp" placeholder="Ex: 11999998888" required>
                     </div>
 
                     <div style="border-top: 1px solid var(--border); padding-top: 1rem; margin-top: 0.5rem; margin-bottom: 0.5rem;">
@@ -269,10 +258,6 @@
                         </div>
                     </div>
 
-                    <div class="form-group" style="margin-bottom: 0;">
-                        <label>Observações / Preferências</label>
-                        <textarea id="cliente-obs" rows="2" placeholder="Ex: Prefere envio por Sedex, retirar na oficina, etc."></textarea>
-                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn-secondary" onclick="window.PrismaApp.fecharModal('modal-cliente')">Cancelar</button>
@@ -442,7 +427,7 @@
             <form id="form-config-oficina" onsubmit="window.PrismaApp.salvarConfigOficina(event)">
                 <div class="modal-body">
                     <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.25rem;">
-                        Esses parâmetros alimentam o cálculo automático de energia, desgaste de bicos/correias e mão de obra em todos os seus orçamentos.
+                        Esses parâmetros alimentam a estimativa de energia e desgaste da impressora nos orçamentos.
                     </p>
 
                     <div class="form-grid-2">
@@ -458,26 +443,19 @@
                         </div>
                     </div>
 
-                    <div class="form-grid-2">
-                        <div class="form-group">
-                            <label>Depreciação &amp; Manutenção (R$ / hora) *</label>
-                            <input type="number" id="cfg-depreciacao-hora" step="0.10" min="0" placeholder="Ex: 2.50" required>
-                            <span style="font-size: 0.72rem; color: var(--text-dim);">Cobre desgaste de bico, correias, mesa PEI e graxas</span>
-                        </div>
-                        <div class="form-group">
-                            <label>Hora de Mão de Obra (R$ / hora) *</label>
-                            <input type="number" id="cfg-mao-obra-hora" step="1" min="0" placeholder="Ex: 30.00" required>
-                            <span style="font-size: 0.72rem; color: var(--text-dim);">Valor da sua hora técnica para pós-processo / fatiamento</span>
-                        </div>
+                    <div class="form-group">
+                        <label>Depreciação &amp; Manutenção (R$ / hora) *</label>
+                        <input type="number" id="cfg-depreciacao-hora" step="0.10" min="0" placeholder="Ex: 2.50" required>
+                        <span style="font-size: 0.72rem; color: var(--text-dim);">Cobre desgaste de bico, correias, mesa PEI e graxas</span>
                     </div>
 
                     <div class="form-group" style="margin-bottom: 0;">
                         <label>Multiplicador de Margem Padrão</label>
                         <select id="cfg-margem-padrao">
-                            <option value="2.0">2.0x (100% de Lucro / Peças Simples)</option>
-                            <option value="2.5" selected>2.5x (Recomendado Prisma 3D)</option>
-                            <option value="3.0">3.0x (Padrão de Mercado 3D)</option>
-                            <option value="3.5">3.5x (Peças Complexas / Alta Precisão)</option>
+                            <option value="2.0">2.0x</option>
+                            <option value="2.5" selected>2.5x</option>
+                            <option value="3.0">3.0x</option>
+                            <option value="3.5">3.5x</option>
                         </select>
                     </div>
                 </div>

@@ -8,7 +8,10 @@ import {
     updateDoc, 
     deleteDoc, 
     onSnapshot, 
-    serverTimestamp 
+    serverTimestamp,
+    writeBatch,
+    runTransaction,
+    deleteField
 } from './firebase-config.js';
 import { protegerPagina, encerrarSessao } from './seguranca.js';
 
@@ -30,6 +33,7 @@ window.PrismaState = {
     projetoOrcamentoEmEdicao: null,
     itensOrcamentoAtual: []
 };
+const orcamentosEmConversao = new Set();
 
 // ==========================================================================
 // INICIALIZAÇÃO E AUTENTICAÇÃO
@@ -83,6 +87,9 @@ function iniciarRealtimeListeners() {
         }));
         atualizarSelectsClientes();
         renderizarViewAtual();
+    }, (error) => {
+        console.error("Erro ao escutar clientes:", error);
+        mostrarToast("Erro de sincronização dos clientes", "error");
     });
 
     // Escuta Insumos / Filamentos
@@ -93,6 +100,9 @@ function iniciarRealtimeListeners() {
         }));
         atualizarSelectsMateriais();
         renderizarViewAtual();
+    }, (error) => {
+        console.error("Erro ao escutar insumos:", error);
+        mostrarToast("Erro de sincronização dos insumos", "error");
     });
 
     // Escuta Mural de Notas & Informações
@@ -193,6 +203,47 @@ function renderizarViewAtual() {
 // ==========================================================================
 // RENDERIZAÇÃO: HOME (VISÃO GERAL)
 // ==========================================================================
+function obterTotalRecebidoPedido(pedido) {
+    if (pedido.valor_sinal_recebido !== undefined || pedido.valor_quitado !== undefined) {
+        return (parseFloat(pedido.valor_sinal_recebido) || 0) + (parseFloat(pedido.valor_quitado) || 0);
+    }
+
+    if (pedido.status_pagamento === 'pago_total') return parseFloat(pedido.valor_cobrado) || 0;
+    if (pedido.status_pagamento === 'sinal_pago') return parseFloat(pedido.valor_sinal) || 0;
+    return 0;
+}
+
+function calcularTotaisFinanceiros(pedidos) {
+    return pedidos.reduce((totais, pedido) => {
+        const valor = parseFloat(pedido.valor_cobrado) || 0;
+        const recebido = obterTotalRecebidoPedido(pedido);
+        totais.recebido += recebido;
+        totais.pendente += Math.max(0, valor - recebido);
+        totais.custoMaterial += parseFloat(pedido.custo_material) || 0;
+        return totais;
+    }, { recebido: 0, pendente: 0, custoMaterial: 0 });
+}
+
+function timestampNoMes(timestamp, referencia = new Date()) {
+    if (!timestamp) return false;
+    const data = typeof timestamp.toDate === 'function' ? timestamp.toDate() : new Date(timestamp);
+    return Number.isFinite(data.getTime()) &&
+        data.getFullYear() === referencia.getFullYear() &&
+        data.getMonth() === referencia.getMonth();
+}
+
+function calcularRecebidoNoMes(pedidos, referencia = new Date()) {
+    return pedidos.reduce((total, pedido) => {
+        if (timestampNoMes(pedido.data_sinal_recebimento, referencia)) {
+            total += parseFloat(pedido.valor_sinal_recebido ?? pedido.valor_sinal) || 0;
+        }
+        if (timestampNoMes(pedido.data_quitacao, referencia)) {
+            total += parseFloat(pedido.valor_quitado) || 0;
+        }
+        return total;
+    }, 0);
+}
+
 function renderizarHome() {
     const pedidos = window.PrismaState.pedidos;
     const insumos = window.PrismaState.insumos;
@@ -203,25 +254,7 @@ function renderizarHome() {
     const horasNaFila = pedidosAtivos.reduce((acc, p) => acc + (parseFloat(p.tempo_horas) || 0), 0);
 
     // Faturamento e Custos
-    let totalPago = 0;
-    let totalPendente = 0;
-    let totalCustoInsumos = 0;
-
-    pedidos.forEach(p => {
-        const valor = parseFloat(p.valor_cobrado) || 0;
-        const sinal = parseFloat(p.valor_sinal) || 0;
-        const custo = parseFloat(p.custo_material) || 0;
-
-        if (p.status_pagamento === 'pago_total') {
-            totalPago += valor;
-        } else if (p.status_pagamento === 'sinal_pago') {
-            totalPago += sinal;
-            totalPendente += (valor - sinal);
-        } else {
-            totalPendente += valor;
-        }
-        totalCustoInsumos += custo;
-    });
+    const { recebido: totalPago, pendente: totalPendente, custoMaterial: totalCustoInsumos } = calcularTotaisFinanceiros(pedidos);
 
     const lucroReal = totalPago - totalCustoInsumos;
 
@@ -233,7 +266,7 @@ function renderizarHome() {
     if (elHoras) elHoras.textContent = `${horasNaFila.toFixed(1)}h`;
 
     const elFat = document.getElementById('stat-faturamento');
-    if (elFat) elFat.textContent = formatarMoeda(totalPago);
+    if (elFat) elFat.textContent = formatarMoeda(calcularRecebidoNoMes(pedidos));
 
     const elPendSub = document.getElementById('stat-pendente-sub');
     if (elPendSub) elPendSub.textContent = `${formatarMoeda(totalPendente)} a receber`;
@@ -583,42 +616,32 @@ function renderizarClientes() {
             (c.nome && c.nome.toLowerCase().includes(busca)) ||
             (c.whatsapp && c.whatsapp.includes(busca)) ||
             (c.cidade_uf && c.cidade_uf.toLowerCase().includes(busca)) ||
-            (c.cpf_cnpj && c.cpf_cnpj.includes(busca))
+            (c.cep && c.cep.includes(busca)) ||
+            (c.logradouro && c.logradouro.toLowerCase().includes(busca)) ||
+            (c.numero && c.numero.toLowerCase().includes(busca))
         );
     }
 
     if (clientes.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Nenhum cliente encontrado.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 2rem;">Nenhum cliente encontrado.</td></tr>`;
         return;
     }
 
     tbody.innerHTML = clientes.map(c => {
-        // Calcula pedidos do cliente
-        const pedidosCliente = window.PrismaState.pedidos.filter(p => p.cliente_id === c.id);
-        const totalGasto = pedidosCliente.reduce((acc, p) => acc + (parseFloat(p.valor_cobrado) || 0), 0);
-        
         // Link WhatsApp direto
         const numLimpo = (c.whatsapp || '').replace(/\D/g, '');
         const waLink = numLimpo.length >= 10 ? `https://wa.me/55${numLimpo}?text=Ol%C3%A1%20${encodeURIComponent(c.nome)}%2C%20daqui%20%C3%A9%20da%20Prisma%203D!` : '#';
+        const endereco = [c.logradouro, c.numero, c.cidade_uf, c.cep].filter(Boolean).join(', ');
 
         return `
             <tr>
-                <td>
-                    <strong style="color: white; font-size: 0.95rem;">${escapeHtml(c.nome)}</strong>
-                    ${c.email ? `<div style="font-size: 0.78rem; color: var(--text-dim);">${escapeHtml(c.email)}</div>` : ''}
-                </td>
-                <td><span style="font-family: monospace; font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(c.cpf_cnpj || '-')}</span></td>
+                <td><strong style="color: white; font-size: 0.95rem;">${escapeHtml(c.nome)}</strong></td>
                 <td>
                     <a href="${waLink}" target="_blank" class="btn-secondary" style="font-size: 0.78rem; padding: 5px 10px; color: #25d366; border-color: rgba(37, 211, 102, 0.3);">
                         <i class="fa-brands fa-whatsapp"></i> ${escapeHtml(c.whatsapp)}
                     </a>
                 </td>
-                <td>
-                    <div style="font-size: 0.82rem;">${escapeHtml(c.cidade_uf || '-')}</div>
-                    <div style="font-size: 0.75rem; color: var(--text-dim);">${escapeHtml(c.logradouro || '')} ${escapeHtml(c.numero || '')}</div>
-                </td>
-                <td><span class="kanban-count">${pedidosCliente.length}</span></td>
-                <td><strong style="color: var(--primary);">${formatarMoeda(totalGasto)}</strong></td>
+                <td style="font-size: 0.82rem;">${escapeHtml(endereco || '-')}</td>
                 <td style="text-align: right;">
                     <button class="btn-icon" title="Editar Cliente" onclick="window.PrismaApp.abrirModalEditarCliente('${c.id}')">
                         <i class="fa-solid fa-pen"></i>
@@ -722,33 +745,16 @@ function calcularCustoPeca() {
 }
 
 // ==========================================================================
-// RENDERIZAÇÃO: FINANCEIRO & LUCRO REAL
+// RENDERIZAÇÃO: RESUMO FINANCEIRO
 // ==========================================================================
 function renderizarFinanceiro() {
-    const tbody = document.getElementById('tabela-financeiro');
-    if (!tbody) return;
+    const tbodyAbertos = document.getElementById('tabela-financeiro-abertos');
+    const tbodyQuitados = document.getElementById('tabela-financeiro-quitados');
+    if (!tbodyAbertos || !tbodyQuitados) return;
 
     const pedidos = window.PrismaState.pedidos;
 
-    let totalPago = 0;
-    let totalPendente = 0;
-    let totalCustoInsumos = 0;
-
-    pedidos.forEach(p => {
-        const valor = parseFloat(p.valor_cobrado) || 0;
-        const sinal = parseFloat(p.valor_sinal) || 0;
-        const custo = parseFloat(p.custo_material) || 0;
-
-        if (p.status_pagamento === 'pago_total') {
-            totalPago += valor;
-        } else if (p.status_pagamento === 'sinal_pago') {
-            totalPago += sinal;
-            totalPendente += (valor - sinal);
-        } else {
-            totalPendente += valor;
-        }
-        totalCustoInsumos += custo;
-    });
+    const { recebido: totalPago, pendente: totalPendente, custoMaterial: totalCustoInsumos } = calcularTotaisFinanceiros(pedidos);
 
     const lucroTotal = totalPago - totalCustoInsumos;
 
@@ -765,20 +771,26 @@ function renderizarFinanceiro() {
     if (elLucro) elLucro.textContent = formatarMoeda(lucroTotal);
 
     if (pedidos.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Nenhum lançamento financeiro registrado.</td></tr>`;
+        tbodyAbertos.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Nenhum pedido em aberto.</td></tr>`;
+        tbodyQuitados.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Nenhum pedido quitado.</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = pedidos.map(p => {
+    const renderizarLinhaFinanceira = p => {
         const valor = parseFloat(p.valor_cobrado) || 0;
         const custo = parseFloat(p.custo_material) || 0;
         const lucroPeca = valor - custo;
 
         let badgePagamento = '';
         if (p.status_pagamento === 'pago_total') {
-            badgePagamento = '<span style="background: rgba(72, 181, 138, 0.1); color: #72c6a3; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;"><i class="fa-solid fa-check"></i> 100% Quitado</span>';
+            const datasPagamento = [
+                p.data_sinal_recebimento ? `Sinal: ${formatarDataTimestamp(p.data_sinal_recebimento)}` : '',
+                p.data_quitacao ? `Quitação: ${formatarDataTimestamp(p.data_quitacao)}` : ''
+            ].filter(Boolean);
+            badgePagamento = `<span style="background: rgba(72, 181, 138, 0.1); color: #72c6a3; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;"><i class="fa-solid fa-check"></i> 100% Quitado${datasPagamento.length ? `<br><small style="font-weight: 400;">${datasPagamento.join('<br>')}</small>` : ''}</span>`;
         } else if (p.status_pagamento === 'sinal_pago') {
-            badgePagamento = `<span style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;"><i class="fa-solid fa-clock"></i> Sinal ${formatarMoeda(p.valor_sinal)}</span>`;
+            const dataSinal = p.data_sinal_recebimento ? ` · ${formatarDataTimestamp(p.data_sinal_recebimento)}` : '';
+            badgePagamento = `<span style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;"><i class="fa-solid fa-clock"></i> Sinal ${formatarMoeda(p.valor_sinal)}${dataSinal}</span>`;
         } else {
             badgePagamento = '<span style="background: rgba(239, 68, 68, 0.15); color: #f87171; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;"><i class="fa-solid fa-circle-exclamation"></i> Pendente</span>';
         }
@@ -800,13 +812,35 @@ function renderizarFinanceiro() {
                 </td>
             </tr>
         `;
-    }).join('');
+    };
+
+    const pedidosAbertos = pedidos.filter(p => p.status_pagamento !== 'pago_total');
+    const pedidosQuitados = pedidos.filter(p => p.status_pagamento === 'pago_total');
+    tbodyAbertos.innerHTML = pedidosAbertos.length
+        ? pedidosAbertos.map(renderizarLinhaFinanceira).join('')
+        : `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Nenhum pedido em aberto.</td></tr>`;
+    tbodyQuitados.innerHTML = pedidosQuitados.length
+        ? pedidosQuitados.map(renderizarLinhaFinanceira).join('')
+        : `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Nenhum pedido quitado.</td></tr>`;
 }
 
 async function quitarPagamento(pedidoId) {
+    const pedido = window.PrismaState.pedidos.find(p => p.id === pedidoId);
+    if (!pedido || pedido.status_pagamento === 'pago_total') {
+        mostrarToast("Pedido não encontrado ou já quitado.", "error");
+        return;
+    }
+
     try {
+        const total = parseFloat(pedido.valor_cobrado) || 0;
+        const valorSinalRecebido = pedido.status_pagamento === 'sinal_pago'
+            ? parseFloat(pedido.valor_sinal_recebido ?? pedido.valor_sinal) || 0
+            : parseFloat(pedido.valor_sinal_recebido) || 0;
         await updateDoc(doc(db, COLS.PEDIDOS, pedidoId), {
             status_pagamento: 'pago_total',
+            valor_sinal_recebido: valorSinalRecebido,
+            valor_quitado: Math.max(0, total - valorSinalRecebido),
+            data_quitacao: serverTimestamp(),
             updated_at: serverTimestamp()
         });
         mostrarToast("Pagamento quitado com sucesso!", "success");
@@ -826,13 +860,17 @@ function abrirModalNovoPedido() {
     document.getElementById('pedido-custo-calculado').textContent = 'R$ 0,00';
     
     // Sugere data de entrega em 3 dias
-    const d = new Date();
-    d.setDate(d.getDate() + 3);
-    document.getElementById('pedido-prazo').value = d.toISOString().split('T')[0];
+    document.getElementById('pedido-prazo').value = obterDataPrazoPadrao();
 
     atualizarSelectsClientes();
     atualizarSelectsMateriais();
     abrirModal('modal-pedido');
+}
+
+function obterDataPrazoPadrao() {
+    const data = new Date();
+    data.setDate(data.getDate() + 3);
+    return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`;
 }
 
 function abrirModalEditarPedido(pedidoId) {
@@ -865,7 +903,15 @@ function abrirModalEditarPedido(pedidoId) {
 function atualizarCalculoCustoModal() {
     const matId = document.getElementById('pedido-material').value;
     const peso = parseFloat(document.getElementById('pedido-peso').value) || 0;
+    const pedidoId = document.getElementById('pedido-id').value;
+    const pedidoExistente = window.PrismaState.pedidos.find(p => p.id === pedidoId);
     const mat = window.PrismaState.insumos.find(i => i.id === matId);
+
+    if (pedidoExistente && pedidoExistente.material_id === matId &&
+        Number(pedidoExistente.peso_gramas) === peso && pedidoExistente.custo_material != null) {
+        document.getElementById('pedido-custo-calculado').textContent = formatarMoeda(pedidoExistente.custo_material);
+        return;
+    }
 
     if (mat && peso > 0) {
         const custoGrama = (parseFloat(mat.custo_bobina) || 0) / (parseFloat(mat.peso_total_gramas) || 1000);
@@ -883,17 +929,61 @@ async function salvarPedido(e) {
 
     try {
         const id = document.getElementById('pedido-id').value;
+        const pedidoExistente = id ? window.PrismaState.pedidos.find(p => p.id === id) : null;
         const clienteId = document.getElementById('pedido-cliente').value;
         const materialId = document.getElementById('pedido-material').value;
+        const valorCobrado = parseFloat(document.getElementById('pedido-valor').value) || 0;
+        const valorSinal = parseFloat(document.getElementById('pedido-sinal').value) || 0;
+        const statusPagamento = document.getElementById('pedido-status-pagamento').value;
+
+        if (statusPagamento === 'sinal_pago' && (valorSinal <= 0 || valorSinal > valorCobrado)) {
+            mostrarToast("O sinal precisa ser maior que zero e não pode superar o valor do pedido.", "error");
+            return;
+        }
 
         const cliente = window.PrismaState.clientes.find(c => c.id === clienteId);
         const material = window.PrismaState.insumos.find(m => m.id === materialId);
 
         const peso = parseFloat(document.getElementById('pedido-peso').value) || 0;
         let custoMaterial = 0;
-        if (material && peso > 0) {
+        const materialOuPesoAlterado = pedidoExistente &&
+            (pedidoExistente.material_id !== materialId || Number(pedidoExistente.peso_gramas) !== peso);
+        if (pedidoExistente && !materialOuPesoAlterado && pedidoExistente.custo_material != null) {
+            custoMaterial = parseFloat(pedidoExistente.custo_material) || 0;
+        } else if (material && peso > 0) {
             const custoGrama = (parseFloat(material.custo_bobina) || 0) / (parseFloat(material.peso_total_gramas) || 1000);
             custoMaterial = peso * custoGrama;
+        }
+
+        let valorSinalRecebido = parseFloat(pedidoExistente?.valor_sinal_recebido) || 0;
+        let dataSinalRecebimento = pedidoExistente?.data_sinal_recebimento || null;
+        let valorQuitado = parseFloat(pedidoExistente?.valor_quitado) || 0;
+        let dataQuitacao = pedidoExistente?.data_quitacao || null;
+
+        if (pedidoExistente?.valor_sinal_recebido == null && pedidoExistente?.status_pagamento === 'sinal_pago') {
+            valorSinalRecebido = parseFloat(pedidoExistente.valor_sinal) || 0;
+        }
+        if (pedidoExistente?.valor_quitado == null && pedidoExistente?.status_pagamento === 'pago_total') {
+            valorQuitado = parseFloat(pedidoExistente.valor_cobrado) || 0;
+        }
+
+        if (!pedidoExistente && statusPagamento === 'sinal_pago') {
+            valorSinalRecebido = valorSinal;
+            dataSinalRecebimento = serverTimestamp();
+        } else if (!pedidoExistente && statusPagamento === 'pago_total') {
+            valorQuitado = valorCobrado;
+            dataQuitacao = serverTimestamp();
+        } else if (pedidoExistente && statusPagamento === 'sinal_pago' &&
+            (pedidoExistente.status_pagamento !== 'sinal_pago' || Number(pedidoExistente.valor_sinal) !== valorSinal)) {
+            valorSinalRecebido = valorSinal;
+            dataSinalRecebimento = serverTimestamp();
+        } else if (pedidoExistente && statusPagamento === 'pago_total' &&
+            pedidoExistente.status_pagamento !== 'pago_total') {
+            if (pedidoExistente.status_pagamento === 'sinal_pago') {
+                valorSinalRecebido = parseFloat(pedidoExistente.valor_sinal_recebido ?? pedidoExistente.valor_sinal) || 0;
+            }
+            valorQuitado = Math.max(0, valorCobrado - valorSinalRecebido);
+            dataQuitacao = serverTimestamp();
         }
 
         const data = {
@@ -909,9 +999,13 @@ async function salvarPedido(e) {
             prazo_prometido: document.getElementById('pedido-prazo').value,
             prazo_ajustado: document.getElementById('pedido-prazo-ajustado').value || null,
             motivo_ajuste: document.getElementById('pedido-motivo-ajuste').value.trim() || null,
-            valor_cobrado: parseFloat(document.getElementById('pedido-valor').value) || 0,
-            valor_sinal: parseFloat(document.getElementById('pedido-sinal').value) || 0,
-            status_pagamento: document.getElementById('pedido-status-pagamento').value,
+            valor_cobrado: valorCobrado,
+            valor_sinal: valorSinal,
+            status_pagamento: statusPagamento,
+            valor_sinal_recebido: valorSinalRecebido,
+            data_sinal_recebimento: dataSinalRecebimento,
+            valor_quitado: valorQuitado,
+            data_quitacao: dataQuitacao,
             observacoes: document.getElementById('pedido-obs').value.trim(),
             updated_at: serverTimestamp()
         };
@@ -963,13 +1057,10 @@ function abrirModalEditarCliente(clienteId) {
     document.getElementById('cliente-id').value = c.id;
     document.getElementById('cliente-nome').value = c.nome || '';
     document.getElementById('cliente-whatsapp').value = c.whatsapp || '';
-    document.getElementById('cliente-cpf').value = c.cpf_cnpj || '';
-    document.getElementById('cliente-email').value = c.email || '';
     document.getElementById('cliente-cep').value = c.cep || '';
     document.getElementById('cliente-cidade-uf').value = c.cidade_uf || '';
     document.getElementById('cliente-logradouro').value = c.logradouro || '';
     document.getElementById('cliente-numero').value = c.numero || '';
-    document.getElementById('cliente-obs').value = c.observacoes || '';
 
     document.getElementById('modal-cliente-titulo').innerHTML = '<i class="fa-solid fa-pen" style="color: var(--primary);"></i> Editar Cliente';
     abrirModal('modal-cliente');
@@ -985,18 +1076,20 @@ async function salvarCliente(e) {
         const data = {
             nome: document.getElementById('cliente-nome').value.trim(),
             whatsapp: document.getElementById('cliente-whatsapp').value.trim(),
-            cpf_cnpj: document.getElementById('cliente-cpf').value.trim(),
-            email: document.getElementById('cliente-email').value.trim(),
             cep: document.getElementById('cliente-cep').value.trim(),
             cidade_uf: document.getElementById('cliente-cidade-uf').value.trim(),
             logradouro: document.getElementById('cliente-logradouro').value.trim(),
             numero: document.getElementById('cliente-numero').value.trim(),
-            observacoes: document.getElementById('cliente-obs').value.trim(),
             updated_at: serverTimestamp()
         };
 
         if (id) {
-            await updateDoc(doc(db, COLS.CLIENTES, id), data);
+            await updateDoc(doc(db, COLS.CLIENTES, id), {
+                ...data,
+                cpf_cnpj: deleteField(),
+                email: deleteField(),
+                observacoes: deleteField()
+            });
             mostrarToast("Cliente atualizado!", "success");
         } else {
             data.created_at = serverTimestamp();
@@ -1380,7 +1473,6 @@ const CONFIG_OFICINA_DEFAULT = {
     tarifaEnergiaKwh: 0.95,
     potenciaWatts: 180,
     depreciacaoHora: 2.50,
-    maoObraHora: 30.00,
     margemPadrao: 2.5
 };
 
@@ -1399,13 +1491,11 @@ function abrirConfigOficina() {
     const elTarifa = document.getElementById('cfg-tarifa-energia');
     const elPotencia = document.getElementById('cfg-potencia-watts');
     const elDeprec = document.getElementById('cfg-depreciacao-hora');
-    const elMaoObra = document.getElementById('cfg-mao-obra-hora');
     const elMargem = document.getElementById('cfg-margem-padrao');
 
     if (elTarifa) elTarifa.value = cfg.tarifaEnergiaKwh;
     if (elPotencia) elPotencia.value = cfg.potenciaWatts;
     if (elDeprec) elDeprec.value = cfg.depreciacaoHora;
-    if (elMaoObra) elMaoObra.value = cfg.maoObraHora;
     if (elMargem) elMargem.value = cfg.margemPadrao;
 
     abrirModal('modal-config-oficina');
@@ -1413,12 +1503,15 @@ function abrirConfigOficina() {
 
 function salvarConfigOficina(e) {
     e.preventDefault();
+    const tarifaEnergiaKwh = parseFloat(document.getElementById('cfg-tarifa-energia').value);
+    const potenciaWatts = parseFloat(document.getElementById('cfg-potencia-watts').value);
+    const depreciacaoHora = parseFloat(document.getElementById('cfg-depreciacao-hora').value);
+    const margemPadrao = parseFloat(document.getElementById('cfg-margem-padrao').value);
     const cfg = {
-        tarifaEnergiaKwh: parseFloat(document.getElementById('cfg-tarifa-energia').value) || CONFIG_OFICINA_DEFAULT.tarifaEnergiaKwh,
-        potenciaWatts: parseFloat(document.getElementById('cfg-potencia-watts').value) || CONFIG_OFICINA_DEFAULT.potenciaWatts,
-        depreciacaoHora: parseFloat(document.getElementById('cfg-depreciacao-hora').value) || CONFIG_OFICINA_DEFAULT.depreciacaoHora,
-        maoObraHora: parseFloat(document.getElementById('cfg-mao-obra-hora').value) || CONFIG_OFICINA_DEFAULT.maoObraHora,
-        margemPadrao: parseFloat(document.getElementById('cfg-margem-padrao').value) || CONFIG_OFICINA_DEFAULT.margemPadrao
+        tarifaEnergiaKwh: Number.isFinite(tarifaEnergiaKwh) ? tarifaEnergiaKwh : CONFIG_OFICINA_DEFAULT.tarifaEnergiaKwh,
+        potenciaWatts: Number.isFinite(potenciaWatts) ? potenciaWatts : CONFIG_OFICINA_DEFAULT.potenciaWatts,
+        depreciacaoHora: Number.isFinite(depreciacaoHora) ? depreciacaoHora : CONFIG_OFICINA_DEFAULT.depreciacaoHora,
+        margemPadrao: Number.isFinite(margemPadrao) ? margemPadrao : CONFIG_OFICINA_DEFAULT.margemPadrao
     };
     try {
         localStorage.setItem('prisma_config_oficina', JSON.stringify(cfg));
@@ -1490,6 +1583,73 @@ function atualizarMargemOrcamento(valor) {
     recalcularOrcamento();
 }
 
+function validarProjetoAtualOrcamento() {
+    const titulo = document.getElementById('orc-titulo')?.value.trim();
+    const materialId = document.getElementById('orc-material-select')?.value;
+    const material = window.PrismaState.insumos.find(m => m.id === materialId);
+    const pesoGramas = Number(document.getElementById('orc-peso')?.value);
+    const tempoHoras = Number(document.getElementById('orc-tempo')?.value);
+
+    if (!titulo) {
+        mostrarToast("Informe o nome do projeto antes de continuar.", "error");
+        return false;
+    }
+    if (!material) {
+        mostrarToast("Selecione um material cadastrado para o projeto.", "error");
+        return false;
+    }
+    if (!(Number(material.custo_bobina) > 0) || !(Number(material.peso_total_gramas) > 0)) {
+        mostrarToast("Atualize o custo e o peso total da bobina selecionada.", "error");
+        return false;
+    }
+    if (!Number.isFinite(pesoGramas) || pesoGramas <= 0) {
+        mostrarToast("Informe um peso maior que zero.", "error");
+        return false;
+    }
+    if (!Number.isFinite(tempoHoras) || tempoHoras <= 0) {
+        mostrarToast("Informe um tempo de impressão maior que zero.", "error");
+        return false;
+    }
+    if (document.getElementById('orc-margem-multiplicador')?.value === 'manual') {
+        const valorManual = Number(document.getElementById('orc-valor-manual')?.value);
+        if (!Number.isFinite(valorManual) || valorManual <= 0) {
+            mostrarToast("Informe um preço final personalizado maior que zero.", "error");
+            return false;
+        }
+    }
+    return true;
+}
+
+function validarItensOrcamento(itens) {
+    if (!Array.isArray(itens) || itens.length === 0) {
+        mostrarToast("Adicione ao menos um projeto válido ao orçamento.", "error");
+        return false;
+    }
+
+    const itensValidos = itens.every(item =>
+        item.titulo?.trim() &&
+        item.material_id &&
+        window.PrismaState.insumos.some(material => material.id === item.material_id) &&
+        Number(item.peso_gramas) > 0 &&
+        Number(item.tempo_horas) > 0 &&
+        Number(item.preco_final) > 0
+    );
+    if (!itensValidos) {
+        mostrarToast("Revise os projetos: cada um precisa de material cadastrado, peso, tempo e preço válidos.", "error");
+        return false;
+    }
+    return true;
+}
+
+function validarOrcamentoAtual() {
+    const itensSalvos = window.PrismaState.itensOrcamentoAtual || [];
+    const tituloAtual = document.getElementById('orc-titulo')?.value.trim();
+    if ((itensSalvos.length === 0 || tituloAtual) && !validarProjetoAtualOrcamento()) return false;
+
+    recalcularOrcamento();
+    return validarItensOrcamento(window.PrismaState.orcamentoAtualCalculado?.itens);
+}
+
 function recalcularOrcamento() {
     const cfg = obterConfigOficina();
 
@@ -1530,12 +1690,10 @@ function recalcularOrcamento() {
 
     // Material
     const materialObj = window.PrismaState.insumos.find(m => m.id === materialId);
-    let custoGrama = 0.11;
-    let materialNome = 'PLA Padrão';
-    if (materialObj) {
-        custoGrama = (parseFloat(materialObj.custo_bobina) || 0) / (parseFloat(materialObj.peso_total_gramas) || 1000);
-        materialNome = `${materialObj.tipo} - ${materialObj.cor}`;
-    }
+    const custoBobina = Number(materialObj?.custo_bobina);
+    const pesoBobina = Number(materialObj?.peso_total_gramas);
+    const custoGrama = materialObj && custoBobina > 0 && pesoBobina > 0 ? custoBobina / pesoBobina : 0;
+    const materialNome = materialObj ? `${materialObj.tipo} - ${materialObj.cor}` : 'Material não selecionado';
 
     const custoMaterial = pesoGramas * custoGrama;
     const consumoKwh = (cfg.potenciaWatts / 1000) * tempoHoras;
@@ -1572,7 +1730,7 @@ function recalcularOrcamento() {
         custo_risco: custoRisco,
         custo_total: custoTotalProducao,
         preco_final: precoFinal,
-        lucro_liquido: Math.max(0, precoFinal - custoTotalProducao)
+        lucro_liquido: precoFinal - custoTotalProducao
     };
     window.PrismaState.projetoOrcamentoEmEdicao = projetoAtual;
 
@@ -1623,7 +1781,10 @@ function recalcularOrcamento() {
     if (elResPrecoFinal) elResPrecoFinal.textContent = formatarMoeda(precoTotal);
 
     const elResLucro = document.getElementById('orc-resumo-lucro-liquido');
-    if (elResLucro) elResLucro.textContent = `${formatarMoeda(lucroTotal)} (${custoTotal > 0 ? ((lucroTotal / custoTotal) * 100).toFixed(0) : 0}%)`;
+    if (elResLucro) {
+        elResLucro.textContent = `${formatarMoeda(lucroTotal)} (${custoTotal > 0 ? ((lucroTotal / custoTotal) * 100).toFixed(0) : 0}%)`;
+        elResLucro.style.color = lucroTotal < 0 ? '#f87171' : '#10b981';
+    }
 
     const elResSinal = document.getElementById('orc-resumo-sinal-50');
     if (elResSinal) elResSinal.textContent = formatarMoeda(sinal50);
@@ -1680,6 +1841,7 @@ Ficou com alguma dúvida ou gostaria de ajustar algum detalhe? Podemos iniciar a
 }
 
 function copiarTextoProposta() {
+    if (!validarOrcamentoAtual()) return;
     const elPreview = document.getElementById('orc-preview-whatsapp');
     if (!elPreview || !elPreview.value) return;
 
@@ -1693,6 +1855,7 @@ function copiarTextoProposta() {
 }
 
 function enviarPropostaWhatsAppDireto() {
+    if (!validarOrcamentoAtual()) return;
     const orc = window.PrismaState.orcamentoAtualCalculado;
     if (!orc) return;
 
@@ -1725,14 +1888,11 @@ function renderizarItensComposicao() {
 }
 
 function adicionarProjetoAoOrcamento() {
-    const titulo = document.getElementById('orc-titulo')?.value.trim();
-    if (!titulo) {
-        mostrarToast("Informe o nome do projeto antes de adicioná-lo ao orçamento.", "error");
-        return;
-    }
-
+    if (!validarProjetoAtualOrcamento()) return;
     recalcularOrcamento();
-    window.PrismaState.itensOrcamentoAtual.push({ ...window.PrismaState.projetoOrcamentoEmEdicao });
+    const projeto = window.PrismaState.projetoOrcamentoEmEdicao;
+    if (!validarItensOrcamento([projeto])) return;
+    window.PrismaState.itensOrcamentoAtual.push({ ...projeto });
     document.getElementById('orc-titulo').value = '';
     recalcularOrcamento();
     mostrarToast("Projeto adicionado ao kit / orçamento.", "success");
@@ -1744,9 +1904,10 @@ function removerProjetoDoOrcamento(index) {
 }
 
 async function salvarOrcamento() {
+    if (!validarOrcamentoAtual()) return;
     const orc = window.PrismaState.orcamentoAtualCalculado;
     if (!orc || !orc.titulo) {
-        mostrarToast("Preencha ao menos o nome do projeto para salvar.", "error");
+        mostrarToast("Preencha os dados do projeto antes de salvar.", "error");
         return;
     }
 
@@ -1766,10 +1927,50 @@ async function salvarOrcamento() {
     }
 }
 
-function converterOrcamentoEmPedido(orcId) {
+function criarDadosPedidoOrcamento(item, orc, index, prazoInicial, orcId) {
+    return {
+        titulo: item.titulo,
+        cliente_id: orc.cliente_id || null,
+        cliente_nome: orc.cliente_nome || '',
+        material_id: item.material_id,
+        material_nome: item.material_nome,
+        peso_gramas: Number(item.peso_gramas),
+        tempo_horas: Number(item.tempo_horas),
+        custo_material: Number(item.custo_material) || 0,
+        status: 'orcamento',
+        prazo_prometido: prazoInicial,
+        prazo_ajustado: null,
+        motivo_ajuste: null,
+        valor_cobrado: Number(item.preco_final),
+        valor_sinal: Number(item.preco_final) * 0.5,
+        status_pagamento: 'pendente',
+        valor_sinal_recebido: 0,
+        data_sinal_recebimento: null,
+        valor_quitado: 0,
+        data_quitacao: null,
+        observacoes: `Orçamento: ${orc.titulo}. Prazo cotado: ${orc.prazo_prometido || 'não informado'}.`,
+        orcamento_id: orcId || null,
+        orcamento_titulo: orc.titulo || '',
+        orcamento_item_index: index,
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp()
+    };
+}
+
+async function converterOrcamentoEmPedido(orcId) {
     let orc = window.PrismaState.orcamentoAtualCalculado;
     if (orcId) {
-        orc = window.PrismaState.orcamentos.find(o => o.id === orcId) || orc;
+        orc = window.PrismaState.orcamentos.find(o => o.id === orcId);
+        if (!orc) {
+            mostrarToast("Orçamento não encontrado no histórico.", "error");
+            return;
+        }
+        if (orcamentosEmConversao.has(orcId) || orc.pedido_ids?.length) {
+            mostrarToast("Este orçamento já foi convertido em pedido.", "error");
+            return;
+        }
+    } else if (!validarOrcamentoAtual()) {
+        return;
     }
 
     if (!orc) {
@@ -1777,53 +1978,63 @@ function converterOrcamentoEmPedido(orcId) {
         return;
     }
 
-    // Abre o modal de pedido pré-preenchido
-    abrirModalNovoPedido();
-
-    // Preenche com os dados calculados do orçamento
-    const elTitulo = document.getElementById('pedido-titulo');
-    if (elTitulo) elTitulo.value = orc.titulo || '';
-
-    const elCliente = document.getElementById('pedido-cliente');
-    if (elCliente && orc.cliente_id) elCliente.value = orc.cliente_id;
-
-    const elMaterial = document.getElementById('pedido-material');
-    const itensOrcamento = Array.isArray(orc.itens) ? orc.itens : [];
-    const idsMateriais = [...new Set(itensOrcamento.map(item => item.material_id).filter(Boolean))];
-    if (elMaterial && (orc.material_id || idsMateriais.length > 0)) {
-        elMaterial.value = orc.material_id || idsMateriais[0];
+    const itensOrcamento = Array.isArray(orc.itens) && orc.itens.length > 0 ? orc.itens : [orc];
+    if (!validarItensOrcamento(itensOrcamento)) return;
+    if (itensOrcamento.length + (orcId ? 1 : 0) > 500) {
+        mostrarToast("O orçamento excede o limite de projetos que podem ser convertidos de uma vez.", "error");
+        return;
     }
 
-    const elPeso = document.getElementById('pedido-peso');
-    if (elPeso) elPeso.value = orc.peso_gramas || '';
+    const confirmacao = itensOrcamento.length === 1
+        ? "Será criado 1 pedido, com prazo inicial sugerido de 3 dias. Deseja continuar?"
+        : `Serão criados ${itensOrcamento.length} pedidos, um por projeto, com prazo inicial sugerido de 3 dias. Deseja continuar?`;
+    if (!confirm(confirmacao)) return;
 
-    const elTempo = document.getElementById('pedido-tempo');
-    if (elTempo) elTempo.value = orc.tempo_horas || '';
+    if (orcId) orcamentosEmConversao.add(orcId);
+    try {
+        const prazoInicial = obterDataPrazoPadrao();
+        const pedidoRefs = itensOrcamento.map(() => doc(collection(db, COLS.PEDIDOS)));
+        const pedidoIds = pedidoRefs.map(ref => ref.id);
+        const dadosPedidos = itensOrcamento.map((item, index) =>
+            criarDadosPedidoOrcamento(item, orc, index, prazoInicial, orcId)
+        );
 
-    const elValor = document.getElementById('pedido-valor');
-    if (elValor) elValor.value = (orc.preco_final || 0).toFixed(2);
+        if (orcId) {
+            const convertido = await runTransaction(db, async (transaction) => {
+                const orcamentoRef = doc(db, COLS.ORCAMENTOS, orcId);
+                const snapshot = await transaction.get(orcamentoRef);
+                if (!snapshot.exists() || snapshot.data().pedido_ids?.length) return false;
 
-    const elSinal = document.getElementById('pedido-sinal');
-    if (elSinal) elSinal.value = (orc.sinal_sugerido || 0).toFixed(2);
+                pedidoRefs.forEach((pedidoRef, index) => {
+                    transaction.set(pedidoRef, dadosPedidos[index]);
+                });
+                transaction.update(orcamentoRef, {
+                    status: 'aprovado',
+                    pedido_ids: pedidoIds,
+                    updated_at: serverTimestamp()
+                });
+                return true;
+            });
 
-    const elStatus = document.getElementById('pedido-status');
-    if (elStatus) elStatus.value = 'orcamento';
+            if (!convertido) {
+                mostrarToast("Este orçamento não existe mais ou já foi convertido.", "error");
+                return;
+            }
+        } else {
+            const batch = writeBatch(db);
+            pedidoRefs.forEach((pedidoRef, index) => {
+                batch.set(pedidoRef, dadosPedidos[index]);
+            });
+            await batch.commit();
+        }
 
-    const elObs = document.getElementById('pedido-obs');
-    if (elObs) {
-        const descricaoItens = itensOrcamento.length > 1
-            ? `\nProjetos do kit:\n${itensOrcamento.map(item => `- ${item.titulo} | ${item.material_nome || 'Material não informado'} | ${item.peso_gramas || 0}g | ${item.tempo_horas || 0}h | ${formatarMoeda(item.preco_final)}`).join('\n')}`
-            : '';
-        elObs.value = `Orçamento gerado pelo Studio. Material(is): ${orc.material_nome || ''}. Prazo est.: ${orc.prazo_prometido || ''}. Custo prod.: ${formatarMoeda(orc.custo_total)}.${descricaoItens}`;
+        mostrarToast(`${pedidoIds.length} pedido(s) criado(s). Revise os prazos sugeridos na produção.`, "success");
+    } catch (err) {
+        console.error("Erro ao converter orçamento em pedidos:", err);
+        mostrarToast("Não foi possível converter o orçamento. Nenhum pedido foi criado.", "error");
+    } finally {
+        if (orcId) orcamentosEmConversao.delete(orcId);
     }
-
-    atualizarCalculoCustoModal();
-
-    if (orcId) {
-        alterarStatusOrcamento(orcId, 'aprovado');
-    }
-
-    mostrarToast("Dados do orçamento transferidos para o novo pedido!", "success");
 }
 
 async function alterarStatusOrcamento(id, novoStatus) {
@@ -1878,10 +2089,10 @@ function carregarOrcamentoNaCalculadora(id) {
     if (elMat && orc.material_id) elMat.value = orc.material_id;
 
     const elPeso = document.getElementById('orc-peso');
-    if (elPeso) elPeso.value = orc.peso_gramas || 100;
+    if (elPeso) elPeso.value = orc.peso_gramas ?? '';
 
     const elTempo = document.getElementById('orc-tempo');
-    if (elTempo) elTempo.value = orc.tempo_horas || 5;
+    if (elTempo) elTempo.value = orc.tempo_horas ?? '';
 
     const elRisco = document.getElementById('orc-risco');
     if (elRisco) elRisco.value = orc.taxa_risco !== undefined ? orc.taxa_risco.toFixed(2) : '0.10';
@@ -1920,10 +2131,10 @@ function limparCalculadoraOrcamento() {
     if (elTituloKit) elTituloKit.value = '';
 
     const elPeso = document.getElementById('orc-peso');
-    if (elPeso) elPeso.value = '100';
+    if (elPeso) elPeso.value = '';
 
     const elTempo = document.getElementById('orc-tempo');
-    if (elTempo) elTempo.value = '5.0';
+    if (elTempo) elTempo.value = '';
 
     const chks = ['orc-extra-suporte', 'orc-extra-lixamento', 'orc-extra-inserts', 'orc-extra-embalagem'];
     chks.forEach(id => {

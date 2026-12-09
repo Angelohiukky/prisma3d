@@ -1,7 +1,7 @@
 <div class="header-view">
     <div class="header-text">
         <h2><i class="fa-solid fa-boxes-stacked" style="color: var(--primary);"></i> Insumos &amp; Filamentos 3D</h2>
-        <p>Controle de carretéis, resinas, custos automáticos por grama e calculadora rápida.</p>
+        <p>Materiais e custos por grama. O estoque é atualizado manualmente; a calculadora fornece apenas uma estimativa inicial.</p>
     </div>
     <div class="header-actions">
         <button class="btn-cta" onclick="window.PrismaApp.abrirModalNovoInsumo()">
@@ -15,9 +15,9 @@
     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap; gap: 8px;">
         <h3 style="font-size: 1rem; color: #ffffff; display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid fa-calculator" style="color: var(--primary);"></i>
-            Calculadora Instantânea de Fatiador
+            Calculadora Rápida (Estimativa)
         </h3>
-        <span style="font-size: 0.78rem; color: var(--text-muted);">Descubra o custo de filamento e margem antes de fechar com o cliente</span>
+        <span style="font-size: 0.78rem; color: var(--text-muted);">Use Orçamentos para calcular o preço final e registrar cada projeto.</span>
     </div>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; align-items: flex-end;">
@@ -41,9 +41,9 @@
         <div class="form-group" style="margin-bottom: 0;">
             <label>Margem Desejada:</label>
             <select id="calc-margem" onchange="window.PrismaApp.calcularCustoPeca()">
-                <option value="2">2x (100% de Lucro)</option>
-                <option value="3" selected>3x (Padrão 3D)</option>
-                <option value="4">4x (Peça Complexa)</option>
+                <option value="2">2x</option>
+                <option value="3" selected>3x</option>
+                <option value="4">4x</option>
             </select>
         </div>
     </div>
@@ -54,7 +54,7 @@
             <strong id="calc-resultado-custo" style="font-size: 1.2rem; color: #ef4444;">R$ 0,00</strong>
         </div>
         <div>
-            <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">Custo Estimado Energia/Desgaste:</span>
+            <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">Energia e desgaste estimados (R$ 1,20/h):</span>
             <strong id="calc-resultado-energia" style="font-size: 1.2rem; color: #f59e0b;">R$ 0,00</strong>
         </div>
         <div>
@@ -81,7 +81,7 @@
                     <th>Cor &amp; Marca</th>
                     <th>Custo Bobina (1kg)</th>
                     <th>Custo por Grama</th>
-                    <th>Estoque Restante</th>
+                    <th>Estoque (manual)</th>
                     <th>Status</th>
                     <th style="text-align: right;">Ações</th>
                 </tr>
