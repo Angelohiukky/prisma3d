@@ -657,7 +657,7 @@ function renderizarInsumos() {
         const custoGrama = (parseFloat(ins.custo_bobina) || 0) / (parseFloat(ins.peso_total_gramas) || 1000);
         const estoque = parseFloat(ins.estoque_gramas) || 0;
         
-        let statusBadge = '<span style="color: #34d399; font-size: 0.75rem;"><i class="fa-solid fa-circle-check"></i> Em estoque</span>';
+        let statusBadge = '<span style="color: #72c6a3; font-size: 0.75rem;"><i class="fa-solid fa-circle-check"></i> Em estoque</span>';
         if (estoque <= 100) {
             statusBadge = '<span style="color: #ef4444; font-size: 0.75rem;"><i class="fa-solid fa-triangle-exclamation"></i> Baixo estoque</span>';
         }
@@ -666,7 +666,7 @@ function renderizarInsumos() {
             <tr>
                 <td>
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        <span style="width: 14px; height: 14px; border-radius: 50%; background: ${escapeHtml(ins.cor_hex || '#06b6d4')}; display: inline-block; border: 1px solid rgba(255,255,255,0.2);"></span>
+                        <span style="width: 14px; height: 14px; border-radius: 50%; background: ${escapeHtml(ins.cor_hex || '#56c5d0')}; display: inline-block; border: 1px solid rgba(255,255,255,0.2);"></span>
                         <strong>${escapeHtml(ins.tipo)}</strong>
                     </div>
                 </td>
@@ -776,7 +776,7 @@ function renderizarFinanceiro() {
 
         let badgePagamento = '';
         if (p.status_pagamento === 'pago_total') {
-            badgePagamento = '<span style="background: rgba(16, 185, 129, 0.15); color: #34d399; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;"><i class="fa-solid fa-check"></i> 100% Quitado</span>';
+            badgePagamento = '<span style="background: rgba(72, 181, 138, 0.1); color: #72c6a3; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;"><i class="fa-solid fa-check"></i> 100% Quitado</span>';
         } else if (p.status_pagamento === 'sinal_pago') {
             badgePagamento = `<span style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;"><i class="fa-solid fa-clock"></i> Sinal ${formatarMoeda(p.valor_sinal)}</span>`;
         } else {
@@ -789,7 +789,7 @@ function renderizarFinanceiro() {
                 <td><span style="color: var(--primary);">${escapeHtml(p.cliente_nome || 'N/A')}</span></td>
                 <td><strong style="color: white;">${formatarMoeda(valor)}</strong></td>
                 <td style="color: #f87171;">${formatarMoeda(custo)}</td>
-                <td><strong style="color: #c084fc;">${formatarMoeda(lucroPeca)}</strong></td>
+                <td><strong style="color: var(--accent);">${formatarMoeda(lucroPeca)}</strong></td>
                 <td>${badgePagamento}</td>
                 <td style="text-align: right;">
                     ${p.status_pagamento !== 'pago_total' ? `
@@ -1064,7 +1064,7 @@ function abrirModalEditarInsumo(insumoId) {
     document.getElementById('insumo-tipo').value = ins.tipo || 'PLA';
     document.getElementById('insumo-marca').value = ins.marca || '';
     document.getElementById('insumo-cor').value = ins.cor || '';
-    document.getElementById('insumo-cor-hex').value = ins.cor_hex || '#06b6d4';
+    document.getElementById('insumo-cor-hex').value = ins.cor_hex || '#56c5d0';
     document.getElementById('insumo-peso-total').value = ins.peso_total_gramas || 1000;
     document.getElementById('insumo-custo').value = ins.custo_bobina || '';
     document.getElementById('insumo-estoque').value = ins.estoque_gramas || '';
@@ -1242,13 +1242,13 @@ function renderizarMural() {
 
 function obterInfoCategoria(cat) {
     const map = {
-        'parametros': { label: 'Parâmetros 3D', icone: 'fa-solid fa-sliders', cor: '#06b6d4' },
+        'parametros': { label: 'Parâmetros 3D', icone: 'fa-solid fa-sliders', cor: '#56c5d0' },
         'manutencao': { label: 'Manutenção', icone: 'fa-solid fa-wrench', cor: '#f59e0b' },
-        'ideias': { label: 'Ideias & Novos Projetos', icone: 'fa-solid fa-lightbulb', cor: '#a855f7' },
+        'ideias': { label: 'Ideias & Novos Projetos', icone: 'fa-solid fa-lightbulb', cor: '#9a84d4' },
         'urgente': { label: 'Urgente / Alerta', icone: 'fa-solid fa-triangle-exclamation', cor: '#ef4444' },
         'geral': { label: 'Geral', icone: 'fa-solid fa-comment-dots', cor: '#94a3b8' }
     };
-    return map[cat] || { label: 'Nota', icone: 'fa-solid fa-note-sticky', cor: '#06b6d4' };
+    return map[cat] || { label: 'Nota', icone: 'fa-solid fa-note-sticky', cor: '#56c5d0' };
 }
 
 function formatarDataTimestamp(timestamp) {
