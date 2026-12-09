@@ -26,7 +26,9 @@ window.PrismaState = {
     filtroCategoriaNota: 'todas',
     termoBuscaNotas: '',
     filtroStatusOrcamento: 'todos',
-    orcamentoAtualCalculado: null
+    orcamentoAtualCalculado: null,
+    projetoOrcamentoEmEdicao: null,
+    itensOrcamentoAtual: []
 };
 
 // ==========================================================================
@@ -1501,7 +1503,9 @@ function recalcularOrcamento() {
 
     const clienteNome = document.getElementById('orc-cliente-nome')?.value.trim() || 'Cliente';
     const clienteWhats = document.getElementById('orc-cliente-whatsapp')?.value.trim() || '';
-    const tituloProjeto = document.getElementById('orc-titulo')?.value.trim() || 'Peça Sob Encomenda';
+    const tituloInformado = document.getElementById('orc-titulo')?.value.trim() || '';
+    const tituloProjeto = tituloInformado || 'Peça Sob Encomenda';
+    const tituloKit = document.getElementById('orc-titulo-kit')?.value.trim() || '';
     const prazoPrometido = document.getElementById('orc-prazo-dias')?.value.trim() || '3 a 5 dias úteis';
 
     // Extras
@@ -1552,63 +1556,7 @@ function recalcularOrcamento() {
         precoFinal = custoTotalProducao * mult;
     }
 
-    const lucroLiquido = Math.max(0, precoFinal - custoTotalProducao);
-    const sinal50 = precoFinal * 0.5;
-
-    // Atualiza DOM
-    const elResMaterial = document.getElementById('orc-resumo-material');
-    if (elResMaterial) elResMaterial.textContent = formatarMoeda(custoMaterial);
-
-    const elResEnergia = document.getElementById('orc-resumo-energia');
-    if (elResEnergia) elResEnergia.textContent = formatarMoeda(custoEnergia);
-
-    const elResDesgaste = document.getElementById('orc-resumo-desgaste');
-    if (elResDesgaste) elResDesgaste.textContent = formatarMoeda(custoDesgaste);
-
-    const elResRisco = document.getElementById('orc-resumo-risco');
-    if (elResRisco) elResRisco.textContent = formatarMoeda(custoRisco);
-
-    const elResExtras = document.getElementById('orc-resumo-extras');
-    if (elResExtras) elResExtras.textContent = formatarMoeda(extrasTotal);
-
-    const elResCustoTotal = document.getElementById('orc-resumo-custo-total');
-    if (elResCustoTotal) elResCustoTotal.textContent = formatarMoeda(custoTotalProducao);
-
-    const elResPrecoFinal = document.getElementById('orc-resumo-preco-final');
-    if (elResPrecoFinal) elResPrecoFinal.textContent = formatarMoeda(precoFinal);
-
-    const elResLucro = document.getElementById('orc-resumo-lucro-liquido');
-    if (elResLucro) elResLucro.textContent = `${formatarMoeda(lucroLiquido)} (${custoTotalProducao > 0 ? ((lucroLiquido / custoTotalProducao) * 100).toFixed(0) : 0}%)`;
-
-    const elResSinal = document.getElementById('orc-resumo-sinal-50');
-    if (elResSinal) elResSinal.textContent = formatarMoeda(sinal50);
-
-    const elBadge = document.getElementById('orc-badge-margem');
-    if (elBadge) elBadge.textContent = margemBadge;
-
-    // Mensagem WhatsApp formatada
-    const msgWhatsapp = `🖨️ *ORÇAMENTO PRISMA 3D STUDIO*
-
-Olá *${clienteNome}*, segue a proposta comercial para o seu projeto:
-
-📦 *Projeto / Peça:* ${tituloProjeto}
-🧵 *Material Escolhido:* ${materialNome}
-⏳ *Prazo de Produção:* ${prazoPrometido}
-${listaExtrasDesc.length > 0 ? `🛠️ *Serviços Inclusos:* ${listaExtrasDesc.join(', ')}\n` : ''}
-💰 *Valor Total do Pedido:* ${formatarMoeda(precoFinal)}
-💳 *Condição Facilitada:* 50% de Entrada (${formatarMoeda(sinal50)}) via PIX e 50% na Retirada/Envio
-📅 *Validade desta proposta:* 7 dias corridos
-
-Ficou com alguma dúvida ou gostaria de ajustar algum detalhe? Podemos iniciar a impressão do seu projeto!`;
-
-    const elPreview = document.getElementById('orc-preview-whatsapp');
-    if (elPreview) elPreview.value = msgWhatsapp;
-
-    // Salva cálculo ativo no estado
-    window.PrismaState.orcamentoAtualCalculado = {
-        cliente_id: document.getElementById('orc-cliente-select')?.value || null,
-        cliente_nome: clienteNome,
-        cliente_whatsapp: clienteWhats,
+    const projetoAtual = {
         titulo: tituloProjeto,
         material_id: materialId || null,
         material_nome: materialNome,
@@ -1618,17 +1566,117 @@ Ficou com alguma dúvida ou gostaria de ajustar algum detalhe? Podemos iniciar a
         extras_total: extrasTotal,
         extras_desc: listaExtrasDesc,
         margem_opt: margemOpt,
-        prazo_prometido: prazoPrometido,
         custo_material: custoMaterial,
         custo_energia: custoEnergia,
         custo_desgaste: custoDesgaste,
         custo_risco: custoRisco,
         custo_total: custoTotalProducao,
         preco_final: precoFinal,
-        lucro_liquido: lucroLiquido,
-        sinal_sugerido: sinal50,
-        mensagem_whatsapp: msgWhatsapp
+        lucro_liquido: Math.max(0, precoFinal - custoTotalProducao)
     };
+    window.PrismaState.projetoOrcamentoEmEdicao = projetoAtual;
+
+    const itensSalvos = window.PrismaState.itensOrcamentoAtual || [];
+    const itensProposta = [...itensSalvos];
+    if (tituloInformado) itensProposta.push(projetoAtual);
+    if (itensProposta.length === 0) itensProposta.push(projetoAtual);
+
+    const totalizar = campo => itensProposta.reduce((total, item) => total + (parseFloat(item[campo]) || 0), 0);
+    const totalMaterial = totalizar('custo_material');
+    const totalEnergia = totalizar('custo_energia');
+    const totalDesgaste = totalizar('custo_desgaste');
+    const totalRisco = totalizar('custo_risco');
+    const totalExtras = totalizar('extras_total');
+    const custoTotal = totalizar('custo_total');
+    const precoTotal = totalizar('preco_final');
+    const lucroTotal = totalizar('lucro_liquido');
+    const sinal50 = precoTotal * 0.5;
+    const materiaisIds = [...new Set(itensProposta.map(item => item.material_id).filter(Boolean))];
+    const materiaisNomes = [...new Set(itensProposta.map(item => item.material_nome).filter(Boolean))];
+    const materialResumo = materiaisNomes.length > 1 ? 'Materiais variados' : (materiaisNomes[0] || materialNome);
+    const tituloOrcamento = tituloKit || (itensProposta.length > 1 ? `Kit com ${itensProposta.length} projetos` : itensProposta[0].titulo);
+    const extrasResumo = [...new Set(itensProposta.flatMap(item => item.extras_desc || []))];
+    const margemResumo = itensProposta.length > 1 ? `${itensProposta.length} projetos no kit` : margemBadge;
+    const pesoTotal = totalizar('peso_gramas');
+    const tempoTotal = totalizar('tempo_horas');
+
+    // Atualiza DOM
+    const elResMaterial = document.getElementById('orc-resumo-material');
+    if (elResMaterial) elResMaterial.textContent = formatarMoeda(totalMaterial);
+
+    const elResEnergia = document.getElementById('orc-resumo-energia');
+    if (elResEnergia) elResEnergia.textContent = formatarMoeda(totalEnergia);
+
+    const elResDesgaste = document.getElementById('orc-resumo-desgaste');
+    if (elResDesgaste) elResDesgaste.textContent = formatarMoeda(totalDesgaste);
+
+    const elResRisco = document.getElementById('orc-resumo-risco');
+    if (elResRisco) elResRisco.textContent = formatarMoeda(totalRisco);
+
+    const elResExtras = document.getElementById('orc-resumo-extras');
+    if (elResExtras) elResExtras.textContent = formatarMoeda(totalExtras);
+
+    const elResCustoTotal = document.getElementById('orc-resumo-custo-total');
+    if (elResCustoTotal) elResCustoTotal.textContent = formatarMoeda(custoTotal);
+
+    const elResPrecoFinal = document.getElementById('orc-resumo-preco-final');
+    if (elResPrecoFinal) elResPrecoFinal.textContent = formatarMoeda(precoTotal);
+
+    const elResLucro = document.getElementById('orc-resumo-lucro-liquido');
+    if (elResLucro) elResLucro.textContent = `${formatarMoeda(lucroTotal)} (${custoTotal > 0 ? ((lucroTotal / custoTotal) * 100).toFixed(0) : 0}%)`;
+
+    const elResSinal = document.getElementById('orc-resumo-sinal-50');
+    if (elResSinal) elResSinal.textContent = formatarMoeda(sinal50);
+
+    const elBadge = document.getElementById('orc-badge-margem');
+    if (elBadge) elBadge.textContent = margemResumo;
+
+    // Mensagem WhatsApp formatada
+    const msgWhatsapp = `🖨️ *ORÇAMENTO PRISMA 3D STUDIO*
+
+Olá *${clienteNome}*, segue a proposta comercial:
+
+📦 *Kit / Orçamento:* ${tituloOrcamento}
+${itensProposta.map(item => `• ${item.titulo} — ${item.material_nome || 'Material não informado'} — ${formatarMoeda(item.preco_final)}`).join('\n')}
+⏳ *Prazo de Produção:* ${prazoPrometido}
+${extrasResumo.length > 0 ? `🛠️ *Serviços Inclusos:* ${extrasResumo.join(', ')}\n` : ''}
+💰 *Valor Total do Pedido:* ${formatarMoeda(precoTotal)}
+💳 *Condição Facilitada:* 50% de Entrada (${formatarMoeda(sinal50)}) via PIX e 50% na Retirada/Envio
+📅 *Validade desta proposta:* 7 dias corridos
+
+Ficou com alguma dúvida ou gostaria de ajustar algum detalhe? Podemos iniciar a impressão!`;
+
+    const elPreview = document.getElementById('orc-preview-whatsapp');
+    if (elPreview) elPreview.value = msgWhatsapp;
+
+    // Salva cálculo ativo no estado
+    window.PrismaState.orcamentoAtualCalculado = {
+        cliente_id: document.getElementById('orc-cliente-select')?.value || null,
+        cliente_nome: clienteNome,
+        cliente_whatsapp: clienteWhats,
+        titulo: tituloOrcamento,
+        titulo_kit: tituloKit,
+        material_id: materiaisIds.length === 1 ? materiaisIds[0] : null,
+        material_nome: materialResumo,
+        peso_gramas: pesoTotal,
+        tempo_horas: tempoTotal,
+        taxa_risco: itensProposta.length === 1 ? taxaRisco : null,
+        extras_total: totalExtras,
+        extras_desc: extrasResumo,
+        margem_opt: itensProposta.length === 1 ? margemOpt : 'composto',
+        prazo_prometido: prazoPrometido,
+        custo_material: totalMaterial,
+        custo_energia: totalEnergia,
+        custo_desgaste: totalDesgaste,
+        custo_risco: totalRisco,
+        custo_total: custoTotal,
+        preco_final: precoTotal,
+        lucro_liquido: lucroTotal,
+        sinal_sugerido: sinal50,
+        mensagem_whatsapp: msgWhatsapp,
+        itens: itensProposta
+    };
+    renderizarItensComposicao();
 }
 
 function copiarTextoProposta() {
@@ -1659,6 +1707,40 @@ function enviarPropostaWhatsAppDireto() {
 
     const url = `https://wa.me/${num}?text=${encodeURIComponent(orc.mensagem_whatsapp)}`;
     window.open(url, '_blank');
+}
+
+function renderizarItensComposicao() {
+    const lista = document.getElementById('orc-lista-projetos');
+    if (!lista) return;
+
+    const itens = window.PrismaState.itensOrcamentoAtual || [];
+    lista.innerHTML = itens.map((item, index) => `
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.18);">
+            <span style="font-size: 0.82rem; color: #cbd5e1;">${escapeHtml(item.titulo)} <span style="color: var(--text-dim);">· ${formatarMoeda(item.preco_final)}</span></span>
+            <button type="button" class="btn-icon" title="Remover projeto" aria-label="Remover ${escapeHtml(item.titulo)}" onclick="window.PrismaApp.removerProjetoDoOrcamento(${index})" style="color: #f87171; flex-shrink: 0;">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    `).join('');
+}
+
+function adicionarProjetoAoOrcamento() {
+    const titulo = document.getElementById('orc-titulo')?.value.trim();
+    if (!titulo) {
+        mostrarToast("Informe o nome do projeto antes de adicioná-lo ao orçamento.", "error");
+        return;
+    }
+
+    recalcularOrcamento();
+    window.PrismaState.itensOrcamentoAtual.push({ ...window.PrismaState.projetoOrcamentoEmEdicao });
+    document.getElementById('orc-titulo').value = '';
+    recalcularOrcamento();
+    mostrarToast("Projeto adicionado ao kit / orçamento.", "success");
+}
+
+function removerProjetoDoOrcamento(index) {
+    window.PrismaState.itensOrcamentoAtual.splice(index, 1);
+    recalcularOrcamento();
 }
 
 async function salvarOrcamento() {
@@ -1706,7 +1788,11 @@ function converterOrcamentoEmPedido(orcId) {
     if (elCliente && orc.cliente_id) elCliente.value = orc.cliente_id;
 
     const elMaterial = document.getElementById('pedido-material');
-    if (elMaterial && orc.material_id) elMaterial.value = orc.material_id;
+    const itensOrcamento = Array.isArray(orc.itens) ? orc.itens : [];
+    const idsMateriais = [...new Set(itensOrcamento.map(item => item.material_id).filter(Boolean))];
+    if (elMaterial && (orc.material_id || idsMateriais.length > 0)) {
+        elMaterial.value = orc.material_id || idsMateriais[0];
+    }
 
     const elPeso = document.getElementById('pedido-peso');
     if (elPeso) elPeso.value = orc.peso_gramas || '';
@@ -1725,7 +1811,10 @@ function converterOrcamentoEmPedido(orcId) {
 
     const elObs = document.getElementById('pedido-obs');
     if (elObs) {
-        elObs.value = `Orçamento gerado pelo Studio. Material: ${orc.material_nome || ''}. Prazo est.: ${orc.prazo_prometido || ''}. Custo prod.: ${formatarMoeda(orc.custo_total)}.`;
+        const descricaoItens = itensOrcamento.length > 1
+            ? `\nProjetos do kit:\n${itensOrcamento.map(item => `- ${item.titulo} | ${item.material_nome || 'Material não informado'} | ${item.peso_gramas || 0}g | ${item.tempo_horas || 0}h | ${formatarMoeda(item.preco_final)}`).join('\n')}`
+            : '';
+        elObs.value = `Orçamento gerado pelo Studio. Material(is): ${orc.material_nome || ''}. Prazo est.: ${orc.prazo_prometido || ''}. Custo prod.: ${formatarMoeda(orc.custo_total)}.${descricaoItens}`;
     }
 
     atualizarCalculoCustoModal();
@@ -1767,6 +1856,8 @@ function carregarOrcamentoNaCalculadora(id) {
     const orc = window.PrismaState.orcamentos.find(o => o.id === id);
     if (!orc) return;
 
+    window.PrismaState.itensOrcamentoAtual = Array.isArray(orc.itens) ? orc.itens.map(item => ({ ...item })) : [];
+
     if (orc.cliente_id) {
         const elSelect = document.getElementById('orc-cliente-select');
         if (elSelect) elSelect.value = orc.cliente_id;
@@ -1778,7 +1869,10 @@ function carregarOrcamentoNaCalculadora(id) {
     if (elWhats) elWhats.value = orc.cliente_whatsapp || '';
 
     const elTitulo = document.getElementById('orc-titulo');
-    if (elTitulo) elTitulo.value = orc.titulo || '';
+    if (elTitulo) elTitulo.value = window.PrismaState.itensOrcamentoAtual.length > 0 ? '' : (orc.titulo || '');
+
+    const elTituloKit = document.getElementById('orc-titulo-kit');
+    if (elTituloKit) elTituloKit.value = orc.titulo_kit || '';
 
     const elMat = document.getElementById('orc-material-select');
     if (elMat && orc.material_id) elMat.value = orc.material_id;
@@ -1807,6 +1901,9 @@ function carregarOrcamentoNaCalculadora(id) {
 }
 
 function limparCalculadoraOrcamento() {
+    window.PrismaState.itensOrcamentoAtual = [];
+    window.PrismaState.projetoOrcamentoEmEdicao = null;
+
     const elSelect = document.getElementById('orc-cliente-select');
     if (elSelect) elSelect.value = '';
 
@@ -1818,6 +1915,9 @@ function limparCalculadoraOrcamento() {
 
     const elTitulo = document.getElementById('orc-titulo');
     if (elTitulo) elTitulo.value = '';
+
+    const elTituloKit = document.getElementById('orc-titulo-kit');
+    if (elTituloKit) elTituloKit.value = '';
 
     const elPeso = document.getElementById('orc-peso');
     if (elPeso) elPeso.value = '100';
@@ -1907,7 +2007,7 @@ function renderizarTabelaOrcamentos() {
                 <td style="font-size: 0.8rem; color: var(--text-dim);">${dataStr}</td>
                 <td>
                     <strong style="color: #ffffff; font-size: 0.9rem;">${escapeHtml(o.titulo)}</strong>
-                    <div style="font-size: 0.74rem; color: var(--text-dim);">Prazo: ${escapeHtml(o.prazo_prometido || '-')}</div>
+                    <div style="font-size: 0.74rem; color: var(--text-dim);">${Array.isArray(o.itens) && o.itens.length > 1 ? `${o.itens.length} projetos · ` : ''}Prazo: ${escapeHtml(o.prazo_prometido || '-')}</div>
                 </td>
                 <td>
                     <div style="font-weight: 500; color: #cbd5e1;">${escapeHtml(o.cliente_nome || '-')}</div>
@@ -2099,6 +2199,8 @@ window.PrismaApp = {
     selecionarClienteOrcamento,
     atualizarMargemOrcamento,
     recalcularOrcamento,
+    adicionarProjetoAoOrcamento,
+    removerProjetoDoOrcamento,
     copiarTextoProposta,
     enviarPropostaWhatsAppDireto,
     salvarOrcamento,

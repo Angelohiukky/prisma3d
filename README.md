@@ -43,6 +43,7 @@ Sistema web moderno, responsivo e seguro desenvolvido sob medida para a **Prisma
    - Cálculo automático de **4 blocos de custo**: filamento/resina, energia elétrica, desgaste de máquina e risco de falha.
    - **Parâmetros da oficina configuráveis**: tarifa de kWh, potência da impressora, depreciação/hora e margem padrão.
    - Serviços extras com checkboxes: remoção de suportes, lixamento & primer, inserts metálicos, embalagem Sedex.
+   - Composição de kits / orçamentos com vários projetos, totalização conjunta e itens detalhados na proposta e no pedido.
    - **Proposta comercial pronta para WhatsApp** gerada automaticamente — copie ou abra direto no chat do cliente.
    - **Converter em Pedido com 1 clique**: aprove o orçamento e o sistema preenche todo o Kanban automaticamente.
    - **Histórico completo** de orçamentos com filtros por status (*Em Aberto*, *Aprovado*, *Recusado*) e taxa de conversão.
