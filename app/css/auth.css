@@ -199,6 +199,10 @@ body {
 }
 
 @media (max-width: 480px) {
+    body {
+        padding: 12px;
+    }
+
     .login-card {
         padding: 2.1rem 1.4rem 1.6rem;
     }

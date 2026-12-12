@@ -2298,6 +2298,7 @@ function toggleSidebar() {
     const overlay = document.getElementById('sidebar-overlay');
     if (sidebar) sidebar.classList.toggle('open');
     if (overlay) overlay.classList.toggle('open');
+    document.body.classList.toggle('sidebar-open', Boolean(sidebar?.classList.contains('open')));
 }
 
 function fecharSidebarMobile() {
@@ -2305,6 +2306,7 @@ function fecharSidebarMobile() {
     const overlay = document.getElementById('sidebar-overlay');
     if (sidebar) sidebar.classList.remove('open');
     if (overlay) overlay.classList.remove('open');
+    document.body.classList.remove('sidebar-open');
 }
 
 function mostrarToast(mensagem, tipo = 'success') {
